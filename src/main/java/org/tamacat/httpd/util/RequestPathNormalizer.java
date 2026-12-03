@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * Tomcat). Other percent-escapes, the query and the fragment are kept as sent.
  * A trailing {@code "."} or {@code ".."} segment leaves a trailing {@code "/"},
  * as in RFC 3986 ("/app/x/.." is "/app/"), where Tomcat leaves none.
- * @since 1.5.2
+ * @since 1.5.3
  */
 public final class RequestPathNormalizer {
 
