@@ -14,10 +14,12 @@ Release 1.7.0-tc11.0.27 (unreleased)
   removed; the mTLS certificate array is java.security.cert
   .X509Certificate[]; delete the Jasper work directory before the first
   start; request URIs and configured URLs that java.net.URI rejects are
-  answered with 404 / no longer accepted; the reverse proxy (also
-  TomcatHandler) answers a request path with a ".." segment with 404
-  instead of forwarding it, so "/app/../admin/x" no longer reaches another
-  webapp of the same Tomcat past the filters of its service.
+  answered with 404 / no longer accepted; request paths are normalized
+  as Tomcat does ("//" merged, "." and ".." resolved) before the service
+  is chosen, so "/app/../admin/x" is a request to the "/admin/" service
+  and no longer reaches that webapp past the filters of its service; a
+  path above the root, or with a "." or ".." that only some backends
+  resolve ("..;x", "..%2F"), is answered with 400.
 * Dependencies: tamacat-logging 1.0.0 (one jar with no dependencies that
   is the SLF4J 2.x provider and the System.Logger back end, and writes to
   stdout only) becomes the required logging back end in place of the

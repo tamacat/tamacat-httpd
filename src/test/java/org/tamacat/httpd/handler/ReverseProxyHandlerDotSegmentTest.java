@@ -35,10 +35,12 @@ import org.tamacat.httpd.mock.ScriptedBackendServer;
 import org.tamacat.httpd.util.RequestUtils;
 
 /**
- * <p>A request whose path has a ".." segment is answered with 404 and never
- * reaches the backend. The backend would resolve the ".." itself, so
+ * <p>A request whose path is not normalized is answered with 404 and never
+ * reaches the backend. The backend would resolve the dot segments itself, so
  * "/test/../admin/x" would leave the reverse path "/examples/" - with an
- * embedded Tomcat it reached another webapp of the same Tomcat.
+ * embedded Tomcat it reached another webapp of the same Tomcat. In the server
+ * StandardHttpRequestFactory normalizes the path before the service is chosen
+ * (DefaultHttpServicePathNormalizationTest); this is the check behind it.
  */
 public class ReverseProxyHandlerDotSegmentTest {
 
@@ -90,7 +92,8 @@ public class ReverseProxyHandlerDotSegmentTest {
 		ReverseProxyHandler handler = handler();
 
 		for (String path : new String[] {
-				"/test/../admin/x", "/test/%2e%2e/admin/x", "/test/..;/admin/x"}) {
+				"/test/../admin/x", "/test/%2e%2e/admin/x", "/test/..;/admin/x",
+				"/test/./x.html", "/test//x.html"}) {
 			assertEquals(404, exchange(handler, path).getStatusLine().getStatusCode(), path);
 		}
 

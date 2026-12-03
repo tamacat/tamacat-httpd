@@ -118,4 +118,40 @@ public class StandardHttpRequestFactoryTest {
 			assertTrue(true);
 		};	}
 
+
+	/**
+	 * The request URI is normalized when the request is created, so everything
+	 * after it - the choice of the service included - sees the normalized path.
+	 * A path that cannot be normalized is kept as sent (DefaultHttpService answers
+	 * it with 400), and so is a path with nothing to normalize.
+	 */
+	@Test
+	public void testNewHttpRequestNormalizesThePath() throws Exception {
+		StandardHttpRequestFactory factory = new StandardHttpRequestFactory();
+		ProtocolVersion http11 = new ProtocolVersion("HTTP", 1, 1);
+		String[][] cases = {
+			//sent                               created
+			{"/app/../admin/x?q=/../",           "/admin/x?q=/../"},
+			{"/app/%2e%2e/admin/x",              "/admin/x"},
+			{"//admin/x",                        "/admin/x"},
+			{"http://localhost/app/../admin/x",  "/admin/x"},
+			{"/../x",                            "/../x"},
+			{"/app/..;x/admin/x",                "/app/..;x/admin/x"},
+			{"/app/a..b/x.html",                 "/app/a..b/x.html"},
+		};
+		for (String[] c : cases) {
+			HttpRequest get = factory.newHttpRequest(new BasicRequestLine("GET", c[0], http11));
+			assertEquals(c[1], get.getRequestLine().getUri(), c[0]);
+			assertEquals("GET", get.getRequestLine().getMethod());
+			assertEquals(http11, get.getRequestLine().getProtocolVersion());
+
+			HttpRequest post = factory.newHttpRequest(new BasicRequestLine("POST", c[0], http11));
+			assertEquals(c[1], post.getRequestLine().getUri(), c[0]);
+			assertTrue(post instanceof HttpEntityEnclosingRequest);
+
+			assertEquals(c[1], factory.newHttpRequest("GET", c[0]).getRequestLine().getUri(), c[0]);
+		}
+		BasicRequestLine normalized = new BasicRequestLine("GET", "/app/x", http11);
+		assertSame(normalized, StandardHttpRequestFactory.normalize(normalized));
+	}
 }

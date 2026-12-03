@@ -33,7 +33,7 @@ they appear.
 | B-12 | The Docker image is a distroless multi-stage build | Users of the bundled Docker files |
 | B-13 | Requests whose URL cannot be built are answered with 404 | Clients that send unencoded special characters through the reverse proxy |
 | B-14 | Configured URLs must follow `java.net.URI` syntax | Configurations with unencoded special characters in URLs |
-| B-15 | Request paths with a `..` segment are answered with 404 by the reverse proxy | Clients that send `..` in the path to a reverse-proxied or Tomcat-handled service |
+| B-15 | Request paths are normalized (`//`, `.`, `..`) before the service is chosen; paths that cannot be normalized are answered with 400 | Clients that send `.`, `..` or `//` in the request path |
 
 **Read B-4 and B-11 first.** B-4 can stop a server that started under 1.6;
 B-11 makes every JSP fail although nothing in your configuration is wrong.
@@ -445,37 +445,77 @@ Values that `URI` accepts, such as `http://localhost:8080/app/` or
 **What to do:** percent-encode such characters in configured URLs and in the
 service paths of Tomcat-handled services.
 
-## B-15. Request paths with a `..` segment are answered with 404 by the reverse proxy
+## B-15. Request paths are normalized before the service is chosen
 
-The reverse proxy (`ReverseProxyHandler`, and `TomcatHandler`, which extends
-it) chooses the service by the request path as the client sent it, but the
-backend resolves `..` segments itself. A request such as `/app/../admin/x`
+tamacat-httpd chooses the service by the request path, but a backend resolves
+dot segments and merges `//` itself. A request such as `/app/../admin/x`
 matched the `/app/` service and was forwarded as it was; the embedded Tomcat
 resolved it to `/admin/x` and the `/admin` webapp answered, past any filter
 configured for the `/admin/` service. This was **measured** on 1.7 before this
 change, with two webapps on one Tomcat; 1.6 has the same code, by reading of it.
 
-1.7 does not forward a request whose path has a `..` segment and answers it
-with **404 Not Found**, as in B-13. `RedirectHttpHandler` answers it with 404
-too. The check covers the forms a backend still resolves as `..`:
+1.7 normalizes the path of the request URI when it reads the request, the way
+Tomcat does: `//` is merged, and `.` and `..` segments are resolved (`%2e`
+counts as a dot). Everything after that sees the normalized path: the choice
+of the service, filters, handlers, the URI forwarded to the backend and the
+access log. `/app/../admin/x` is a request to the `/admin/` service, with the
+filters of that service. A path that cannot be normalized is answered with
+**400 Bad Request** and reaches no service:
 
 | Request URI | 1.6 | 1.7 |
 |---|---|---|
-| `..` segment (`/app/../admin/x`, `/app/a/../b`, `/app/..`) | forwarded | **404** |
-| Encoded dots (`/app/%2e%2e/admin/x`, `/app/.%2E/admin/x`) | forwarded | **404** |
-| Path parameters (`/app/..;/admin/x`, `/app/..;jsessionid=1/admin/x`, `/app/..%3Bx/admin/x`) | forwarded | **404** |
-| Encoded separators (`/app/..%2Fadmin/x`, `/app/..%5Cadmin/x`) | forwarded | **404** |
-| `.` segment (`/app/./x`), dots inside a name (`/app/a..b`, `/app/...`) | forwarded | forwarded |
-| `..` in the query or the fragment (`/app/x?next=/../y`) | forwarded | forwarded |
+| `.` and `..` segments (`/app/../admin/x`, `/app/./x`, `/app/x/..`) | handled as sent by the service of the path as sent | normalized (`/admin/x`, `/app/x`, `/app/`) |
+| Encoded dots (`/app/%2e%2e/admin/x`, `/app/.%2E/admin/x`) | as sent | normalized (`/admin/x`) |
+| Empty segments (`//admin/x`, `/app//x`) | as sent | merged (`/admin/x`, `/app/x`) |
+| Above the root (`/../x`, `/app/../../x`, `/%2e%2e/x`) | as sent | **400** |
+| `.` or `..` with path parameters (`/app/..;/admin/x`, `/app/.;x/y`, `/app/..%3Bx/admin/x`) | as sent | **400** |
+| `.` or `..` next to an encoded or backslash separator (`/app/..%2Fadmin/x`, `/app/..%5Cadmin/x`, `/app/..\admin/x`) | as sent | **400** |
+| A segment that is only path parameters, except the last (`/;x/admin/x`) | as sent | **400** |
+| Dots inside a name (`/app/a..b`, `/app/...`); path parameters on a name or on the last segment (`/app/page.jsp;jsessionid=1`, `/app/;jsessionid=1`) | as sent | unchanged |
+| `.`, `..` or `//` in the query or the fragment (`/app/x?next=/../y`) | as sent | unchanged |
 
-A `..` segment is rejected also when the resolved path would stay inside the
-service path (`/app/a/../b`). Some backends decode `%2F` and `%5C` to `/`, so
-they count as separators.
+Where 1.7 differs from Tomcat:
+
+- Tomcat drops path parameters before it normalizes, so for Tomcat `..;x` is
+  `..` and `/;x/admin/x` is `/admin/x`; with some settings it also decodes `%2F`
+  or treats `\` as `/`. Other backends read these as ordinary names. 1.7 does not
+  pick one reading: it answers them with 400.
+- A trailing `.` or `..` segment leaves a trailing `/` (`/app/x/..` is `/app/`),
+  as in RFC 3986; Tomcat leaves none (`/app`). With the trailing `/` the path
+  stays in the `/app/` service.
+- Other percent-escapes are kept as sent.
+
+Other consequences:
+
+- The handlers that serve files (`LocalFileHttpHandler` and the others) answer
+  a path with `..` with 404. A path with `..` segments now reaches them
+  normalized, so `/x/../index.html` serves `/index.html`. Their own check is
+  kept, so a name with `..` in it (`/a..b.html`) is still answered with 404.
+- Filters, handlers and the access log see the normalized path in
+  `request.getRequestLine().getUri()`. The URI as sent is logged at DEBUG by
+  `org.tamacat.httpd.core.StandardHttpRequestFactory`.
+- A request answered with 400 here reaches no service, so the `AccessLogFilter`
+  of a service does not log it, as with a request that matches no service. It
+  is logged at DEBUG by `org.tamacat.httpd.handler.DefaultHttpService`.
+- `DefaultReverseUrl.getReverseUrl(String)` returns `null` for a path that is
+  not normalized, so `ReverseProxyHandler`, `TomcatHandler` and
+  `RedirectHttpHandler` answer it with 404 if it reaches them without going
+  through the server (for example when a handler is called directly).
+- A server set up with another `HttpRequestFactory`
+  (`DefaultWorkerExecutor.setHttpRequestFactory(...)`) does not normalize;
+  `DefaultHttpService` answers a path that is not normalized with 400.
+
+The normalization, the 400 and the choice of the service are covered by unit
+tests that send raw requests through the connection, the request factory and
+`DefaultHttpService`. They were also **measured** with the packaged jar and two
+webapps on one Tomcat.
 
 **What to do:** usually nothing. Browsers and most HTTP clients remove dot
 segments before they send a request (curl does unless `--path-as-is` is
-given). A client that sends `..` in the path on purpose must send the resolved
-path instead.
+given). Filters and access rules configured for a service now apply to the
+normalized path, which is the path the backend serves. A client that sends `..`
+above the root, or `.` or `..` with path parameters or an encoded separator,
+gets 400 and must send the resolved path instead.
 
 ---
 

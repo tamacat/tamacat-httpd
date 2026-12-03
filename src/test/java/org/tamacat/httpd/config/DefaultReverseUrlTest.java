@@ -161,24 +161,29 @@ public class DefaultReverseUrlTest {
 	}
 
 	/**
-	 * A ".." segment in the path has no backend URL: the backend resolves it and
-	 * the request leaves the reverse path ("/app/../admin/x" reached another
-	 * webapp of the same Tomcat). Each rejected form is paired with an accepted
-	 * one that differs only around the dots, so an implementation that rejected
-	 * every "." or every escape would fail here too.
+	 * A path that is not normalized has no backend URL. StandardHttpRequestFactory
+	 * normalizes the path before the service is chosen, so such a path did not
+	 * come that way; forwarded, the backend would resolve it and the request would
+	 * leave the reverse path ("/app/../admin/x" reached another webapp of the same
+	 * Tomcat). Each rejected form is paired with an accepted one that differs only
+	 * around the dots, so an implementation that rejected every "." or every escape
+	 * would fail here too.
 	 */
 	@Test
-	public void testGetReverseUrlRejectsDotDotSegments() {
+	public void testGetReverseUrlRejectsAPathThatIsNotNormalized() {
 		String[][] pairs = {
 			//rejected                          accepted
-			{"/test/../admin/x",                "/test/./admin/x"},
+			{"/test/../admin/x",                "/test/a../admin/x"},
+			{"/test/./admin/x",                 "/test/.a/admin/x"},
+			{"/test//admin/x",                  "/test/admin/x"},
 			{"/test/a/../b",                    "/test/a/.../b"},
 			{"/test/..",                        "/test/.x"},
 			{"/test/a/..?q=1",                  "/test/a/..b?q=1"},
-			{"/test/%2e%2e/admin/x",            "/test/%2e/admin/x"},
-			{"/test/%2E%2e/admin/x",            "/test/%2E%2ex/admin/x"},
+			{"/test/%2e%2e/admin/x",            "/test/%2e%2ex/admin/x"},
+			{"/test/%2E/admin/x",               "/test/%2Ex/admin/x"},
 			{"/test/.%2e/admin/x",              "/test/a.%2e/admin/x"},
-			{"/test/..;x/admin/x",              "/test/.;x/admin/x"},
+			{"/test/..;x/admin/x",              "/test/x;x/admin/x"},
+			{"/test/.;x/admin/x",               "/test/x.;x/admin/x"},
 			{"/test/..;/admin/x",               "/test/a..;/admin/x"},
 			{"/test/%2e%2e;jsessionid=1/admin", "/test/x;jsessionid=1/admin"},
 			{"/test/..%3Bx/admin/x",            "/test/x%3Bx/admin/x"},
@@ -193,23 +198,13 @@ public class DefaultReverseUrlTest {
 			reverseUrl.getReverseUrl("/test/a..b").toString());
 	}
 
-	/**
-	 * Only the path is checked: ".." in the query or the fragment is forwarded.
-	 * A backslash separator is checked too, although java.net.URI already rejects
-	 * the backslash itself.
-	 */
+	/** Only the path is checked: ".." in the query or the fragment is forwarded. */
 	@Test
-	public void testHasDotDotSegmentChecksOnlyThePath() {
+	public void testGetReverseUrlChecksOnlyThePath() {
 		assertEquals("http://localhost:8080/test2/x?next=/../admin",
 			reverseUrl.getReverseUrl("/test/x?next=/../admin").toString());
 		assertNotNull(reverseUrl.getReverseUrl("/test/x?a=.."));
 		assertNotNull(reverseUrl.getReverseUrl("/test/x#/../admin"));
-
-		assertTrue(DefaultReverseUrl.hasDotDotSegment("/test/..\\admin/x"));
-		assertFalse(DefaultReverseUrl.hasDotDotSegment("/test/a\\b"));
-		assertFalse(DefaultReverseUrl.hasDotDotSegment("/test/x?next=/../admin"));
-		assertFalse(DefaultReverseUrl.hasDotDotSegment("/test/x#/../admin"));
-		assertFalse(DefaultReverseUrl.hasDotDotSegment("/test/index.html"));
-		assertFalse(DefaultReverseUrl.hasDotDotSegment(""));
+		assertNotNull(reverseUrl.getReverseUrl("/test/x?a=//b"));
 	}
 }

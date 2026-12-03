@@ -9,12 +9,12 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.util.regex.Pattern;
 
 import org.tamacat.httpcore4.HttpHost;
 import org.tamacat.httpd.core.jmx.BasicCounter;
 import org.tamacat.httpd.core.jmx.PerformanceCounter;
 import org.tamacat.httpd.core.util.CloneUtils;
+import org.tamacat.httpd.util.RequestPathNormalizer;
 
 /**
  * <p>
@@ -68,49 +68,6 @@ public class DefaultReverseUrl implements ReverseUrl, PerformanceCounter, Clonea
 		return port == -1 ? host : host + ":" + port;
 	}
 
-	/** Path segment separators: "/", and also "\", "%2F" and "%5C", which some backends decode or treat as "/". */
-	private static final Pattern SEGMENT_SEPARATOR = Pattern.compile("/|\\\\|%2[fF]|%5[cC]");
-
-	/** Path parameters from ";" (or "%3B") to the end of a segment: Tomcat drops them, so "..;x" is "..". */
-	private static final Pattern PATH_PARAMETERS = Pattern.compile("(;|%3[bB]).*", Pattern.DOTALL);
-
-	/** A percent-encoded ".", which the backend decodes before it resolves dot segments. */
-	private static final Pattern ENCODED_DOT = Pattern.compile("%2[eE]");
-
-	/**
-	 * <p>Tells whether the path of a request URI has a {@code ".."} segment, also
-	 * in the forms a backend still resolves as one: percent-encoded dots
-	 * ({@code %2e%2e}, {@code .%2E}), path parameters ({@code ..;x},
-	 * {@code ..%3Bx}) and encoded or backslash separators ({@code ..%2F},
-	 * {@code ..%5C}, {@code ..\}). The query and the fragment are not checked.
-	 * A {@code "."} segment, and {@code ".."} inside a segment name
-	 * ({@code a..b}, {@code ...}), are not {@code ".."} segments.
-	 * @param requestUri the request URI (path and query) as the client sent it
-	 * @since 1.7
-	 */
-	static boolean hasDotDotSegment(String requestUri) {
-		int end = requestUri.length();
-		int query = requestUri.indexOf('?');
-		if (query >= 0) {
-			end = query;
-		}
-		int fragment = requestUri.indexOf('#');
-		if (fragment >= 0 && fragment < end) {
-			end = fragment;
-		}
-		String path = requestUri.substring(0, end);
-		if (path.indexOf('.') < 0 && path.indexOf('%') < 0) {
-			return false;
-		}
-		for (String segment : SEGMENT_SEPARATOR.split(path, -1)) {
-			String name = PATH_PARAMETERS.matcher(segment).replaceFirst("");
-			if ("..".equals(ENCODED_DOT.matcher(name).replaceAll("."))) {
-				return true;
-			}
-		}
-		return false;
-	}
-
 	/**
 	 * <p>Checks that the URL still points at the configured reverse host and port,
 	 * with no user-info.
@@ -132,19 +89,21 @@ public class DefaultReverseUrl implements ReverseUrl, PerformanceCounter, Clonea
 	 * <p>Returns the backend URL for the request URI, or {@code null} when the
 	 * request has none: the URI is not under the service path, it does not follow
 	 * the {@code java.net.URI} syntax, it would change the backend host, or its
-	 * path has a {@code ".."} segment (see {@link #hasDotDotSegment(String)}).
-	 * The callers answer {@code null} with 404.
-	 * @param path the request URI (path and query) as the client sent it
+	 * path is not normalized (see {@link RequestPathNormalizer}). The callers
+	 * answer {@code null} with 404.
+	 * @param path the request URI (path and query), its path normalized
+	 *   (see {@code RequestPathNormalizer})
 	 */
 	@Override
 	public URL getReverseUrl(String path) {
 		String p = serviceUrl.getPath();
 		if (path != null && p != null && path.startsWith(p)) {
-			//The service is chosen by the request path as sent, but the backend
-			//resolves the ".." itself: "/app/../admin/x" matched the "/app/" service
-			//and reached the "/admin" webapp of the same Tomcat, past any filter
-			//configured for "/admin/".
-			if (hasDotDotSegment(path)) {
+			//The service is chosen by the request path, but the backend resolves dot
+			//segments itself: "/app/../admin/x" matched the "/app/" service and reached
+			//the "/admin" webapp of the same Tomcat, past any filter configured for
+			//"/admin/". StandardHttpRequestFactory normalizes the path before the
+			//service is chosen, so a path that is not normalized did not come that way.
+			if (!RequestPathNormalizer.isNormalized(path)) {
 				return null;
 			}
 			String distUrl = path.replaceFirst(serviceUrl.getPath(), reverseUrl.getPath());
