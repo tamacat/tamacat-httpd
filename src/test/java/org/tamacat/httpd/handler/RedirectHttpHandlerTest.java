@@ -68,5 +68,11 @@ public class RedirectHttpHandlerTest {
 		handler.doRequest(new BasicHttpRequest("GET", "/test/x?a=1|2"), notFound, context);
 		assertEquals(404, notFound.getStatusLine().getStatusCode());
 		assertNull(notFound.getFirstHeader("Location"));
+
+		//a ".." segment in the path has no target URL either (MIGRATION-1.7, B-15)
+		HttpResponse dotDot = HttpObjectFactory.createHttpResponse(200, "OK");
+		handler.doRequest(new BasicHttpRequest("GET", "/test/../admin/x"), dotDot, context);
+		assertEquals(404, dotDot.getStatusLine().getStatusCode());
+		assertNull(dotDot.getFirstHeader("Location"));
 	}
 }

@@ -7,7 +7,7 @@ instead of Java 8. Like 1.6, it keeps the vendored HttpCore 4.4 layer
 the `v2.0` line).
 
 This guide lists every change that can affect an existing 1.6 deployment
-(items B-1 to B-14), what changes, and what you need to do. A table of every
+(items B-1 to B-15), what changes, and what you need to do. A table of every
 dependency change follows at the end.
 
 Behaviour described as **measured** was observed by running the packaged
@@ -33,6 +33,7 @@ they appear.
 | B-12 | The Docker image is a distroless multi-stage build | Users of the bundled Docker files |
 | B-13 | Requests whose URL cannot be built are answered with 404 | Clients that send unencoded special characters through the reverse proxy |
 | B-14 | Configured URLs must follow `java.net.URI` syntax | Configurations with unencoded special characters in URLs |
+| B-15 | Request paths with a `..` segment are answered with 404 by the reverse proxy | Clients that send `..` in the path to a reverse-proxied or Tomcat-handled service |
 
 **Read B-4 and B-11 first.** B-4 can stop a server that started under 1.6;
 B-11 makes every JSP fail although nothing in your configuration is wrong.
@@ -443,6 +444,38 @@ Values that `URI` accepts, such as `http://localhost:8080/app/` or
 
 **What to do:** percent-encode such characters in configured URLs and in the
 service paths of Tomcat-handled services.
+
+## B-15. Request paths with a `..` segment are answered with 404 by the reverse proxy
+
+The reverse proxy (`ReverseProxyHandler`, and `TomcatHandler`, which extends
+it) chooses the service by the request path as the client sent it, but the
+backend resolves `..` segments itself. A request such as `/app/../admin/x`
+matched the `/app/` service and was forwarded as it was; the embedded Tomcat
+resolved it to `/admin/x` and the `/admin` webapp answered, past any filter
+configured for the `/admin/` service. This was **measured** on 1.7 before this
+change, with two webapps on one Tomcat; 1.6 has the same code, by reading of it.
+
+1.7 does not forward a request whose path has a `..` segment and answers it
+with **404 Not Found**, as in B-13. `RedirectHttpHandler` answers it with 404
+too. The check covers the forms a backend still resolves as `..`:
+
+| Request URI | 1.6 | 1.7 |
+|---|---|---|
+| `..` segment (`/app/../admin/x`, `/app/a/../b`, `/app/..`) | forwarded | **404** |
+| Encoded dots (`/app/%2e%2e/admin/x`, `/app/.%2E/admin/x`) | forwarded | **404** |
+| Path parameters (`/app/..;/admin/x`, `/app/..;jsessionid=1/admin/x`, `/app/..%3Bx/admin/x`) | forwarded | **404** |
+| Encoded separators (`/app/..%2Fadmin/x`, `/app/..%5Cadmin/x`) | forwarded | **404** |
+| `.` segment (`/app/./x`), dots inside a name (`/app/a..b`, `/app/...`) | forwarded | forwarded |
+| `..` in the query or the fragment (`/app/x?next=/../y`) | forwarded | forwarded |
+
+A `..` segment is rejected also when the resolved path would stay inside the
+service path (`/app/a/../b`). Some backends decode `%2F` and `%5C` to `/`, so
+they count as separators.
+
+**What to do:** usually nothing. Browsers and most HTTP clients remove dot
+segments before they send a request (curl does unless `--path-as-is` is
+given). A client that sends `..` in the path on purpose must send the resolved
+path instead.
 
 ---
 
