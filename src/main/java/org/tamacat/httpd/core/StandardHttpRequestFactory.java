@@ -55,7 +55,7 @@ public class StandardHttpRequestFactory extends DefaultHttpRequestFactory {
 	 * normalized ("/../x", "/app/..;x/admin/x") is kept as sent, and
 	 * {@code DefaultHttpService} answers it with 400.
 	 * @param requestline the request line, its URI in origin-form
-	 * @since 1.6.1
+	 * @since 1.6.2
 	 */
 	static RequestLine normalize(RequestLine requestline) {
 		String uri = requestline.getUri();
