@@ -508,6 +508,62 @@ public class TestChunkCoding {
         in.close();
 }
 
+    // A bare CR in the chunk size is not a line ending: "2\r5\n" must not be read as
+    // a chunk size of 0x25 (a request smuggling vector). Apache Tomcat 11.0.29
+    // accepted it when the application called available() and fixed it in 11.0.30.
+    // The reverse proxy does not pass the client's chunk framing on: it decodes the
+    // body with this class and sends the backend chunks of its own encoding.
+    // Note: a bare CR inside a chunk extension ("2;a\r5\n") is not rejected here;
+    // the extension is skipped and the chunk size is read as 2.
+    @Test
+    public void testChunkHeaderWithBareCrIsRejected() throws IOException {
+        final String s = "3\r\nabc\r\n2\r5\n" + "x".repeat(37) + "\r\n0\r\n\r\n";
+        final InputStream in = new ChunkedInputStream(
+                new SessionInputBufferMock(s, Consts.ISO_8859_1));
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        final byte[] buffer = new byte[64];
+        Assertions.assertThrows(MalformedChunkCodingException.class, () -> {
+            int len;
+            while ((len = in.read(buffer)) != -1) {
+                out.write(buffer, 0, len);
+            }
+        });
+        Assertions.assertEquals("abc", new String(out.toByteArray(), Consts.ISO_8859_1));
+        in.close();
+    }
+
+    // The same when reading stops right after the CR and resumes later, which is
+    // the condition under which Tomcat 11.0.29 resumed in the wrong parser state.
+    @Test
+    public void testChunkHeaderWithBareCrIsRejectedWhenResumedAfterTheCr() throws IOException {
+        final String s = "3\r\nabc\r\n2\r\0005\n" + "x".repeat(37) + "\r\n0\r\n\r\n";
+        final SessionInputBuffer sessbuf = new SessionInputBufferMock(
+                new TimeoutByteArrayInputStream(s.getBytes(Consts.ISO_8859_1)), 16);
+        final InputStream in = new ChunkedInputStream(sessbuf);
+
+        final byte[] tmp = new byte[64];
+        int bytesRead = 0;
+        int timeouts = 0;
+        boolean rejected = false;
+        while (!rejected) {
+            try {
+                final int i = in.read(tmp);
+                if (i == -1) {
+                    break;
+                }
+                bytesRead += i;
+            } catch (final MalformedChunkCodingException ex) {
+                rejected = true;
+            } catch (final InterruptedIOException ex) {
+                timeouts++;
+            }
+        }
+        Assertions.assertTrue(rejected, "the chunk header \"2\\r5\" must be rejected");
+        Assertions.assertEquals(3, bytesRead);
+        Assertions.assertEquals(1, timeouts);
+        in.close();
+    }
+
     // Test for when buffer is larger than chunk size
     @Test
     public void testHugeChunk() throws IOException {

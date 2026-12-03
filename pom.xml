@@ -16,8 +16,8 @@
     <!--
       Java 25 is this project's own choice, matched to the build environment
       (Amazon Corretto 25.0.1). It is NOT a requirement of Tomcat 11.
-      Tomcat 11.0.29 requires Java 17 at minimum: the bytecode major version of
-      org/apache/catalina/startup/Tomcat.class in tomcat-secure-embed-11.0.29-1.jar
+      Tomcat 11.0.30 requires Java 17 at minimum: the bytecode major version of
+      org/apache/catalina/startup/Tomcat.class in tomcat-secure-embed-11.0.30-1.jar
       is 61 (= Java 17). Lowering these values back to 17 therefore remains
       possible; nothing in the Tomcat dependency forbids it.
 
@@ -29,7 +29,7 @@
     -->
     <maven.compiler.source>25</maven.compiler.source>
     <maven.compiler.target>25</maven.compiler.target>
-    <tomcat.version>11.0.29-1</tomcat.version>
+    <tomcat.version>11.0.30-1</tomcat.version>
   </properties>
 
   <licenses>
