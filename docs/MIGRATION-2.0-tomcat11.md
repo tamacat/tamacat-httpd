@@ -13,15 +13,15 @@ The version string names the embedded Tomcat, the same way 1.6's does
 a beta release. The stable line is **1.6** (Java 8, Tomcat 9), on the `v1.6`
 branch.
 
-Only the embedded-Tomcat integration, the reverse proxy's backend connections
-and the build settings changed. The Java SPI, the XML DI element and property
+Only the embedded-Tomcat integration, the reverse proxy's backend connections,
+the handling of the request path and the build settings changed. The Java SPI, the XML DI element and property
 **names**, and the `server.properties` keys are all unchanged from the earlier
 `2.0` build.
 
 ## Breaking changes
 
-Nine changes can affect an existing `2.0` deployment. Items 2, 5, 7, 8 and 9
-change runtime behaviour; the rest are build and packaging changes.
+Ten changes can affect an existing `2.0` deployment. Items 2, 5, 7, 8, 9 and
+10 change runtime behaviour; the rest are build and packaging changes.
 
 **If you read only one item, read 7** — it stops a correctly configured server
 from serving JSPs, and nothing in your configuration will look wrong.
@@ -37,6 +37,7 @@ from serving JSPs, and nothing in your configuration will look wrong.
 | 7 | The Jasper work directory must be deleted before the first start | A work directory left from Tomcat 9 serves `javax.servlet`-compiled JSPs and every JSP request fails |
 | 8 | Proxied responses keep their `Content-Type` again (a fix) | Gzip and HTML-link interceptors start acting on proxied traffic that they silently skipped before |
 | 9 | Backend connections are no longer reused | One backend connection per request, as in 1.6; backend authentication bound to a connection (NTLM, Negotiate) cannot work through the proxy |
+| 10 | Request paths are normalized (`//`, `.`, `..`) before the service is chosen | Filters of a service now apply to `/app/../admin/x` as `/admin/x`; a path that cannot be normalized (`/../x`, `/app/..;/x`) is answered with 400 |
 
 ---
 
@@ -282,6 +283,93 @@ to the client. This is what 1.6 does too.
 - `BackEndKeepAliveConnReuseStrategy` is removed. Nothing ever called it, so
   the `BackEndKeepAlive`, `BackEndKeepAliveTimeout` and
   `BackEndMaxKeepAliveRequests` settings had no effect before either.
+
+### 10. Request paths are normalized before the service is chosen
+
+tamacat-httpd chooses the service by the request path, but a backend resolves
+dot segments and merges `//` itself. A request such as `/app/../admin/x`
+matched the `/app/` service and was forwarded as it was; the embedded Tomcat
+resolved it to `/admin/x` and the `/admin` webapp answered, past any filter
+configured for the `/admin/` service. This was **measured** on 1.7 before the
+same change there, with two webapps on one Tomcat; the earlier `2.0` build
+chooses the service the same way, by reading of the code.
+
+The earlier `2.0` build had one more case of its own: HttpCore 5 reads an
+origin-form request target that starts with `//` as an authority and a path,
+so `//admin/x` was the path `/x`, with `admin` as the authority (checked by a
+unit test against HttpCore 5.5).
+
+2.0 now normalizes the path when it reads the request, the way Tomcat does.
+`NormalizingHttpRequestFactory`, now the default request factory of
+`DefaultWorker` and `DefaultWorkerExecutor`, merges `//` and resolves `.` and
+`..` segments (`%2e` counts as a dot) before HttpCore 5 parses the target.
+Everything after that sees the normalized path: the choice of the service,
+filters, handlers, the URI forwarded to the backend and the access log.
+`/app/../admin/x` is a request to the `/admin/` service, with the filters of
+that service. A path that cannot be normalized is answered with
+**400 Bad Request** by `TamacatHttpServerRequestHandler` and reaches no
+service:
+
+| Request URI | Earlier `2.0` build | Now |
+|---|---|---|
+| `.` and `..` segments (`/app/../admin/x`, `/app/./x`, `/app/x/..`) | handled as sent by the service of the path as sent | normalized (`/admin/x`, `/app/x`, `/app/`) |
+| Encoded dots (`/app/%2e%2e/admin/x`, `/app/.%2E/admin/x`) | as sent | normalized (`/admin/x`) |
+| Empty segments (`/app//x`, `///admin/x`) | as sent | merged (`/app/x`, `/admin/x`) |
+| A target that starts with `//` (`//admin/x`) | the path `/x`, with `admin` as the authority | the path `/admin/x` |
+| The path of an absolute-form target (`http://host/app/../admin/x`) | as sent | normalized (`/admin/x`); the authority is kept |
+| Above the root (`/../x`, `/app/../../x`, `/%2e%2e/x`, `//../x`) | as sent | **400** |
+| `.` or `..` with path parameters (`/app/..;/admin/x`, `/app/.;x/y`, `/app/..%3Bx/admin/x`) | as sent | **400** |
+| `.` or `..` next to an encoded or backslash separator (`/app/..%2Fadmin/x`, `/app/..%5Cadmin/x`, `/app/..\admin/x`) | as sent | **400** |
+| A segment that is only path parameters, except the last (`/;x/admin/x`) | as sent | **400** |
+| Dots inside a name (`/app/a..b`, `/app/...`); path parameters on a name or on the last segment (`/app/page.jsp;jsessionid=1`, `/app/;jsessionid=1`) | as sent | unchanged |
+| `.`, `..` or `//` in the query (`/app/x?next=/../y`) | as sent | unchanged |
+
+Where 2.0 differs from Tomcat:
+
+- Tomcat drops path parameters before it normalizes, so for Tomcat `..;x` is
+  `..` and `/;x/admin/x` is `/admin/x`; with some settings it also decodes `%2F`
+  or treats `\` as `/`. Other backends read these as ordinary names. 2.0 does not
+  pick one reading: it answers them with 400.
+- A trailing `.` or `..` segment leaves a trailing `/` (`/app/x/..` is `/app/`),
+  as in RFC 3986; Tomcat leaves none (`/app`). With the trailing `/` the path
+  stays in the `/app/` service.
+- Other percent-escapes are kept as sent. The known limitation in
+  `RELEASE-NOTES-2.0.md` §4.2 (targets that are not valid URIs, such as
+  `/ex/a%zz`, are forwarded unvalidated) is unchanged.
+
+Other consequences:
+
+- The handlers that serve files (`LocalFileHttpHandler` and the others) answer
+  a path with `..` with 404. A path with `..` segments now reaches them
+  normalized, so `/x/../index.html` serves `/index.html`. Their own check is
+  kept, so a name with `..` in it (`/a..b.html`) is still answered with 404.
+- Filters, handlers and the access log see the normalized path in
+  `request.getRequestUri()` and `request.getPath()`. The URI as sent is logged
+  at DEBUG by `org.tamacat.httpd.core.NormalizingHttpRequestFactory`.
+- A request answered with 400 here reaches no service, so the `AccessLogFilter`
+  of a service does not log it, as with a request that matches no service. It
+  is logged at DEBUG by
+  `org.tamacat.httpd.handler.TamacatHttpServerRequestHandler`.
+- `DefaultReverseUrl.getReverseUrl(String)` returns `null` for a path that is
+  not normalized, so `ReverseProxyHandler`, `TomcatHandler` and
+  `RedirectHttpHandler` answer it with 404 if it reaches them without going
+  through the server (for example when a handler is called directly).
+- A server set up with another `HttpRequestFactory`
+  (`DefaultWorkerExecutor.setHttpRequestFactory(...)`) does not normalize;
+  `TamacatHttpServerRequestHandler` answers a path that is not normalized with
+  400.
+
+The normalization, the 400 and the choice of the service are covered by unit
+tests that send raw requests through the connection, the request factory,
+HttpCore 5's `HttpService` and `TamacatHttpServerRequestHandler`. They were
+also **measured** with the packaged jar and two webapps on one Tomcat.
+
+**What to do:** usually nothing. Browsers and most HTTP clients remove dot
+segments before they send a request (curl does unless `--path-as-is` is
+given). Filters and access rules configured for a service now apply to the
+normalized path, which is the path the backend serves. A client that sends `..`
+above the root, or `.` or `..` with path parameters or an encoded separator,
+gets 400 and must send the resolved path instead.
 
 ## What did not change
 

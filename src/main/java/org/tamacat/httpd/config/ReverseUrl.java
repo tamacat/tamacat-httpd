@@ -46,8 +46,10 @@ public interface ReverseUrl {
 
 	/**
 	 * <p>Returns the {@code ReverseUrl} with path.
-	 * @param path
-	 * @return URL
+	 * @param path the request URI (path and query), its path normalized
+	 *   (see {@code RequestPathNormalizer})
+	 * @return URL, or {@code null} when the request must not be forwarded
+	 *   (the callers answer it with 404)
 	 */
 	URL getReverseUrl(String path);
 

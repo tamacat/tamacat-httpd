@@ -18,9 +18,6 @@ import org.apache.hc.core5.http.ConnectionClosedException;
 import org.apache.hc.core5.http.EndpointDetails;
 import org.apache.hc.core5.http.HttpConnection;
 import org.apache.hc.core5.http.HttpRequestFactory;
-//core5 also has an impl.nio.DefaultHttpRequestFactory; the classic (blocking) counterpart
-//of 4.4's impl.DefaultHttpRequestFactory is impl.io.DefaultClassicHttpRequestFactory (R-5.3).
-import org.apache.hc.core5.http.impl.io.DefaultClassicHttpRequestFactory;
 import org.apache.hc.core5.http.protocol.HttpCoreContext;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.http.protocol.HttpContext;
@@ -68,7 +65,7 @@ public class DefaultWorker implements Worker {
 
 
 	public DefaultWorker() {
-		httpRequestFactory = DefaultClassicHttpRequestFactory.INSTANCE;
+		httpRequestFactory = NormalizingHttpRequestFactory.INSTANCE;
 	}
 
 	public DefaultWorker(ServerConfig serverConfig, HttpService httpService,

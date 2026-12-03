@@ -93,4 +93,21 @@ public class RedirectHttpHandlerTest {
 			assertFalse(h.getValue().contains("evil.example"), h.toString());
 		}
 	}
+
+	/**
+	 * A path that is not normalized has no target URL, and is answered with 404.
+	 * The server normalizes the path before the service is chosen (see
+	 * NormalizingHttpRequestFactory), so such a path did not come that way.
+	 */
+	@Test
+	public void testDoRequestAnswers404ForAPathThatIsNotNormalized() throws Exception {
+		RedirectHttpHandler handler = createHandler("/test/", "http://localhost:8080/examples/");
+		HttpContext context = HttpObjectFactory.createHttpContext();
+		for (String path : new String[] {"/test/../admin/x", "/test/./x", "/test//x"}) {
+			ClassicHttpResponse response = HttpObjectFactory.createHttpResponse(200, "OK");
+			handler.doRequest(HttpObjectFactory.createHttpRequest("GET", path), response, context);
+			assertEquals(404, response.getCode(), path);
+			assertNull(response.getFirstHeader("Location"), path);
+		}
+	}
 }

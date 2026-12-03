@@ -11,9 +11,6 @@ import java.util.concurrent.Executors;
 
 import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.apache.hc.core5.http.HttpRequestFactory;
-//core5 also has an impl.nio.DefaultHttpRequestFactory; the classic (blocking) counterpart
-//of 4.4's impl.DefaultHttpRequestFactory is impl.io.DefaultClassicHttpRequestFactory (R-5.3).
-import org.apache.hc.core5.http.impl.io.DefaultClassicHttpRequestFactory;
 import org.apache.hc.core5.http.impl.io.HttpService;
 import org.tamacat.httpd.config.ServerConfig;
 import org.tamacat.httpd.util.DefaultThreadFactory;
@@ -38,7 +35,7 @@ public class DefaultWorkerExecutor implements WorkerExecutor {
 	protected HttpRequestFactory<ClassicHttpRequest> httpRequestFactory;
 	
 	public DefaultWorkerExecutor() {
-		this(DefaultClassicHttpRequestFactory.INSTANCE);
+		this(NormalizingHttpRequestFactory.INSTANCE);
 	}
 
 	protected DefaultWorkerExecutor(HttpRequestFactory<ClassicHttpRequest> httpRequestFactory) {

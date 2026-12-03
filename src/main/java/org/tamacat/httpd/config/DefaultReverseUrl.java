@@ -12,6 +12,7 @@ import java.net.URL;
 
 import org.apache.hc.core5.http.HttpHost;
 import org.tamacat.httpd.core.util.CloneUtils;
+import org.tamacat.httpd.util.RequestPathNormalizer;
 
 /**
  * <p>
@@ -80,10 +81,27 @@ public class DefaultReverseUrl implements ReverseUrl, Cloneable {
 		return reverseUrl;
 	}
 
+	/**
+	 * <p>Returns the backend URL for the request URI, or {@code null} when the
+	 * request has none: the URI is not under the service path, it does not follow
+	 * the {@code java.net.URI} syntax, it would change the backend host, or its
+	 * path is not normalized (see {@link RequestPathNormalizer}). The callers
+	 * answer {@code null} with 404.
+	 * @param path the request URI (path and query), its path normalized
+	 *   (see {@code RequestPathNormalizer})
+	 */
 	@Override
 	public URL getReverseUrl(String path) {
 		String p = serviceUrl.getPath();
 		if (path != null && p != null && path.startsWith(p)) {
+			//The service is chosen by the request path, but the backend resolves dot
+			//segments itself: "/app/../admin/x" matched the "/app/" service and reached
+			//the "/admin" webapp of the same Tomcat, past any filter configured for
+			//"/admin/". NormalizingHttpRequestFactory normalizes the path before the
+			//service is chosen, so a path that is not normalized did not come that way.
+			if (!RequestPathNormalizer.isNormalized(path)) {
+				return null;
+			}
 			String distUrl = path.replaceFirst(serviceUrl.getPath(), reverseUrl.getPath());
 			try {
 				int port = reverseUrl.getPort();

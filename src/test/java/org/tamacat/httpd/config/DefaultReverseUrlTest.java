@@ -125,4 +125,52 @@ public class DefaultReverseUrlTest {
 	@Test
 	public void testClone() {
 	}
+
+	/**
+	 * A path that is not normalized has no backend URL. NormalizingHttpRequestFactory
+	 * normalizes the path before the service is chosen, so such a path did not
+	 * come that way; forwarded, the backend would resolve it and the request would
+	 * leave the reverse path ("/app/../admin/x" reached another webapp of the same
+	 * Tomcat). Each rejected form is paired with an accepted one that differs only
+	 * around the dots, so an implementation that rejected every "." or every escape
+	 * would fail here too.
+	 */
+	@Test
+	public void testGetReverseUrlRejectsAPathThatIsNotNormalized() {
+		String[][] pairs = {
+			//rejected                          accepted
+			{"/test/../admin/x",                "/test/a../admin/x"},
+			{"/test/./admin/x",                 "/test/.a/admin/x"},
+			{"/test//admin/x",                  "/test/admin/x"},
+			{"/test/a/../b",                    "/test/a/.../b"},
+			{"/test/..",                        "/test/.x"},
+			{"/test/a/..?q=1",                  "/test/a/..b?q=1"},
+			{"/test/%2e%2e/admin/x",            "/test/%2e%2ex/admin/x"},
+			{"/test/%2E/admin/x",               "/test/%2Ex/admin/x"},
+			{"/test/.%2e/admin/x",              "/test/a.%2e/admin/x"},
+			{"/test/..;x/admin/x",              "/test/x;x/admin/x"},
+			{"/test/.;x/admin/x",               "/test/x.;x/admin/x"},
+			{"/test/..;/admin/x",               "/test/a..;/admin/x"},
+			{"/test/%2e%2e;jsessionid=1/admin", "/test/x;jsessionid=1/admin"},
+			{"/test/..%3Bx/admin/x",            "/test/x%3Bx/admin/x"},
+			{"/test/..%2fadmin/x",              "/test/x%2fadmin/x"},
+			{"/test/..%5Cadmin/x",              "/test/x%5Cadmin/x"},
+		};
+		for (String[] pair : pairs) {
+			assertNull(reverseUrl.getReverseUrl(pair[0]), pair[0]);
+			assertNotNull(reverseUrl.getReverseUrl(pair[1]), pair[1]);
+		}
+		assertEquals("http://localhost:8080/test2/a..b",
+			reverseUrl.getReverseUrl("/test/a..b").toString());
+	}
+
+	/** Only the path is checked: ".." in the query or the fragment is forwarded. */
+	@Test
+	public void testGetReverseUrlChecksOnlyThePath() {
+		assertEquals("http://localhost:8080/test2/x?next=/../admin",
+			reverseUrl.getReverseUrl("/test/x?next=/../admin").toString());
+		assertNotNull(reverseUrl.getReverseUrl("/test/x?a=.."));
+		assertNotNull(reverseUrl.getReverseUrl("/test/x#/../admin"));
+		assertNotNull(reverseUrl.getReverseUrl("/test/x?a=//b"));
+	}
 }

@@ -6,6 +6,9 @@ Release 2.0
 * Removed: load balancing (config.lb), JMX (core.jmx), upstream proxy support
   (HttpProxyConfig), PerformanceCounterFilter, ReverseHttpEntityEnclosingRequest
 * Fixed: BackEndSocketTimeout is now actually applied (default 5000 ms)
+* Request paths are normalized ("//", ".", "..") before the service is
+  chosen; a path that cannot be normalized is answered with 400
+  (docs/MIGRATION-2.0-tomcat11.md, item 10)
 * Two known limitations are documented - read them before upgrading
 
   Full release notes: docs/RELEASE-NOTES-2.0.md
