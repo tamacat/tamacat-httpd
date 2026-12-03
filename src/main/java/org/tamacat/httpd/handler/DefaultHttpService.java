@@ -21,9 +21,11 @@ import org.apache.http.protocol.HttpRequestHandler;
 import org.apache.http.protocol.HttpRequestHandlerMapper;
 import org.apache.http.protocol.HttpService;
 import org.tamacat.httpd.core.HttpProcessorBuilder;
+import org.tamacat.httpd.exception.BadRequestException;
 import org.tamacat.httpd.exception.NotFoundException;
 import org.tamacat.httpd.exception.ServiceUnavailableException;
 import org.tamacat.httpd.handler.page.ThymeleafErrorPage;
+import org.tamacat.httpd.util.RequestPathNormalizer;
 import org.tamacat.httpd.util.RequestUtils;
 import org.tamacat.log.Log;
 import org.tamacat.log.LogFactory;
@@ -72,6 +74,15 @@ public class DefaultHttpService extends HttpService {
 	protected void doService(HttpRequest request, HttpResponse response, HttpContext context) {
 		try {
 			LOG.trace("doService() >> " + request.getRequestLine().getUri());
+			//StandardHttpRequestFactory has normalized the request path. What is left
+			//is a path it cannot normalize ("/../x", "/app/..;x/admin/x"), or one from
+			//a request factory that does not normalize: the service would be chosen by
+			//a path the backend resolves to another one.
+			if (!RequestPathNormalizer.isNormalized(request.getRequestLine().getUri())) {
+				LOG.debug("the request path cannot be normalized: "
+					+ request.getRequestLine().getUri());
+				throw new BadRequestException();
+			}
 			HttpRequestHandler handler = null;
 			if (handleMapper != null) {
 				handler = handleMapper.lookup(request);
