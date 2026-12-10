@@ -155,6 +155,55 @@ public class RewriteXFFHeaderFilterTest {
 		assertEquals("127.0.0.1, 192.168.1.1", HeaderUtils.getHeader(request, "X-Forwarded-For"));
 	}
 	
+	/**
+	 * In the convert and append modes, an X-Reverse-Forwarded-For header sent by
+	 * the client is removed even when there is no X-Forwarded-For. It used to be
+	 * forwarded to the backend, where an override-mode filter turned it into
+	 * X-Forwarded-For (a spoofed client address).
+	 */
+	@Test
+	public void testDoFilter_RemovesClientReverseForwardedForWithoutXForwardedFor() {
+		for (String mode : new String[] {"convert", "append"}) {
+			for (String xff : new String[] {null, ""}) {
+				HttpRequest request = createHttpRequest("GET", "/");
+				if (xff != null) {
+					request.setHeader("X-Forwarded-For", xff);
+				}
+				request.setHeader("X-Reverse-Forwarded-For", "10.0.0.1");
+
+				RewriteXFFHeaderFilter filter = new RewriteXFFHeaderFilter();
+				filter.setProcessingMode(mode);
+				filter.doFilter(request, null, null);
+				String label = "mode=" + mode + " xff=" + xff;
+				assertNull(request.getFirstHeader("X-Reverse-Forwarded-For"), label);
+
+				//The next hop in override mode has nothing to take over.
+				RewriteXFFHeaderFilter next = new RewriteXFFHeaderFilter();
+				next.setProcessingMode("override");
+				next.doFilter(request, null, null);
+				assertNotEquals("10.0.0.1", HeaderUtils.getHeader(request, "X-Forwarded-For"), label);
+			}
+		}
+	}
+
+	/**
+	 * In the append mode, a client-supplied X-Reverse-Forwarded-For is replaced
+	 * by the address taken from X-Forwarded-For, not added to.
+	 */
+	@Test
+	public void testDoFilter_AppendReplacesClientReverseForwardedFor() {
+		HttpRequest request = createHttpRequest("GET", "/");
+		request.setHeader("X-Forwarded-For", "192.168.1.1");
+		request.addHeader("X-Reverse-Forwarded-For", "10.0.0.1");
+		request.addHeader("X-Reverse-Forwarded-For", "10.0.0.2");
+
+		RewriteXFFHeaderFilter filter = new RewriteXFFHeaderFilter();
+		filter.setProcessingMode("append");
+		filter.doFilter(request, null, null);
+		assertEquals(1, request.getHeaders("X-Reverse-Forwarded-For").length);
+		assertEquals("192.168.1.1", HeaderUtils.getHeader(request, "X-Reverse-Forwarded-For"));
+	}
+
 	public static HttpRequest createHttpRequest(String method, String uri) {
 		if ("POST".equalsIgnoreCase(method)) {
 			return new BasicHttpEntityEnclosingRequest(method, uri);
