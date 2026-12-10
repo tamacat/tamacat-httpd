@@ -66,12 +66,16 @@ public class RewriteXFFHeaderFilter implements RequestFilter {
 				return;
 			}
 			
+			//Delete the reverseForwardedHeader the client sent, before the
+			//X-Forwarded-For check: a request without X-Forwarded-For must not
+			//pass a client-supplied X-Reverse-Forwarded-For to the backend,
+			//where the override mode would trust it as the client address.
+			request.removeHeaders(reverseForwardedHeader);
+
 			String remoteIP = getForwardedForValue(request, X_FORWARDED_FOR);
 			if (StringUtils.isEmpty(remoteIP)) {
 				return;
 			}
-			//delete header reverseForwardedHeader
-			request.removeHeaders(reverseForwardedHeader);
 			
 			if ("append".equalsIgnoreCase(processingMode)) {
 				//Add the X-Reverse-Forwarded-For header set a IP address of a client.
