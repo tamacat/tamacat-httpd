@@ -8,3 +8,8 @@ target/
 work/
 
 !gitkeep
+
+# Written by Tomcat when it expands examples.war. If it is checked in, its time
+# differs from the war's after a checkout, and Tomcat then replaces webapps/examples
+# with the war's contents, which deletes request.jsp.
+webapps/examples/META-INF/
