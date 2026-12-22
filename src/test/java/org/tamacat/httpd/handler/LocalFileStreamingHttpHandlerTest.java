@@ -27,7 +27,6 @@ public class LocalFileStreamingHttpHandlerTest {
 		ServiceUrl serviceUrl = new ServiceUrl();
 		serviceUrl.setPath("/");
 		handler.setServiceUrl(serviceUrl);
-		handler.setListings(true);
 		handler.setDocsRoot("./src/test/resources/htdocs/root/");
 		handler.doRequest(request, response, context);
 	}

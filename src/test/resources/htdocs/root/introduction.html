@@ -30,8 +30,7 @@
           <li><a href="#logback.xml">logback.xml</a></li>
           <li><a href="#log4j.properties">log4j.properties (optional)</a></li>
           <li><a href="#mime-types.properties">mime-types.properties (option)</a></li>
-          <li><a href="#application.properties">application.properties (optional. for ThymeleafErrorPage/ThymeleafHttpHandler)</a></li>
-          <li><a href="#velocity.properties">velocity.properties (optional. for VelocityHttpHandler)</a></li>
+          <li><a href="#application.properties">application.properties (optional. error.page.dir for ErrorPage)</a></li>
         </ul>
 
         <span class="top"><a href="#"><i class="icon-chevron-up"></i> TOP</a></span>
@@ -164,11 +163,6 @@ components.file=components.xml
           <tr>
             <td>org.tamacat.httpd.handler.LocalFileHttpHandler</td>
             <td>returns local contents.
-            <td>
-          </tr>
-          <tr>
-            <td>org.tamacat.httpd.handler.ThymeleafHttpHandler</td>
-            <td>returns local contents using Thymeleaf templates.
             <td>
           </tr>
           <tr>

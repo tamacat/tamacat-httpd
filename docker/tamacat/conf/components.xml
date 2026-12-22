@@ -11,15 +11,6 @@
 		</property>
 	</bean>
 
-	<bean id="ThymeleafHandler" class="org.tamacat.httpd.handler.ThymeleafHttpHandler">
-		<property name="docsRoot">
-			<value>${server.home}/htdocs/root/</value>
-		</property>
-		<property name="httpFilter">
-			<ref bean="AccessLogFilter" />
-		</property>
-	</bean>
-
 	<bean id="ReverseHandler"
 		class="org.tamacat.httpd.handler.ReverseProxyHandler">
 		<property name="httpFilter">

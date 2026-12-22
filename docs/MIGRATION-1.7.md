@@ -7,7 +7,7 @@ instead of Java 8. Like 1.6, it keeps the vendored HttpCore 4.4 layer
 the `v2.0` line).
 
 This guide lists every change that can affect an existing 1.6 deployment
-(items B-1 to B-15), what changes, and what you need to do. A table of every
+(items B-1 to B-16), what changes, and what you need to do. A table of every
 dependency change follows at the end.
 
 Behaviour described as **measured** was observed by running the packaged
@@ -34,6 +34,7 @@ they appear.
 | B-13 | Requests whose URL cannot be built are answered with 404 | Clients that send unencoded special characters through the reverse proxy |
 | B-14 | Configured URLs must follow `java.net.URI` syntax | Configurations with unencoded special characters in URLs |
 | B-15 | Request paths are normalized (`//`, `.`, `..`) before the service is chosen; paths that cannot be normalized are answered with 400 | Clients that send `.`, `..` or `//` in the request path |
+| B-16 | Thymeleaf, Velocity and directory listings are removed; error pages are fixed HTML files | Users of `ThymeleafHttpHandler`, `VelocityHttpHandler`, `VelocityActionFilter`, `listings`, or customized error page templates |
 
 **Read B-4 and B-11 first.** B-4 can stop a server that started under 1.6;
 B-11 makes every JSP fail although nothing in your configuration is wrong.
@@ -519,6 +520,93 @@ gets 400 and must send the resolved path instead.
 
 ---
 
+## B-16. Thymeleaf, Velocity and directory listings are removed; error pages are fixed HTML files
+
+1.7 has no template engine. Error pages are fixed HTML files that are returned
+as they are, and the features that needed Thymeleaf or Velocity are removed.
+
+Removed:
+
+- The handlers and filter that rendered templates:
+  `org.tamacat.httpd.handler.ThymeleafHttpHandler`,
+  `org.tamacat.httpd.handler.VelocityHttpHandler`,
+  `org.tamacat.httpd.filter.VelocityActionFilter` and
+  `org.tamacat.httpd.filter.RequestContext`.
+- The page classes in `org.tamacat.httpd.handler.page`: `ThymeleafPage`,
+  `ThymeleafErrorPage`, `ThymeleafListingsPage`, `VelocityPage`,
+  `VelocityErrorPage` and `VelocityListingsPage`.
+- Directory listings: the `listings` and `listingsPage` properties of
+  `LocalFileHttpHandler` and `LocalFileStreamingHttpHandler`, and the protected
+  members behind them (`listingPage`, `listings`, `useDirectoryListings()`).
+- The bundled templates `templates-thymeleaf/` and `templates/*.vm`, the
+  `spring.thymeleaf.prefix`, `.suffix` and `.cache` keys of
+  `application.properties`, and `velocity.properties`, which is no longer read.
+- The dependencies `org.thymeleaf:thymeleaf` (with `ognl`, `javassist` and
+  `unbescape`), `org.attoparser:attoparser`,
+  `org.apache.velocity:velocity-engine-core` and
+  `org.apache.commons:commons-lang3` (see the dependency tables below).
+
+### Error pages
+
+The new class `org.tamacat.httpd.handler.page.ErrorPage` answers every error
+that a handler or `DefaultHttpService` produces. For the status code of the
+error it returns the first of these that exists:
+
+1. `error<status code>.html` (for example `error404.html`)
+2. `error.html`
+3. HTML built into the class, showing the status code and the reason phrase
+   (for example `<h1>404 Not Found</h1>`)
+
+The files are read as UTF-8 from the directory set by the new key
+`error.page.dir` in `application.properties` (read from the class path, as
+before; a relative path is resolved against the working directory). Without
+the key they are read from `error-pages/` in the class path, where the jar
+ships the pages for 400, 401, 403, 404, 405, 416, 500, 502, 503 and 504, with
+the same content as in 1.6 apart from the Thymeleaf namespace on `<html>`. When the key is set, only that directory is used:
+a missing page falls back to `error.html` in the same directory and then to the
+built-in HTML, not to the pages in the jar. The files are read for every error,
+so a changed file takes effect without a restart.
+
+A file is returned byte for byte as UTF-8 text: nothing in it is evaluated and
+nothing from the request is written into it. `th:text`, `${...}` and similar
+text stays in the page as it is. 1.6 also shipped a generic `error.html` whose
+title and heading came from template expressions; 1.7 ships none, and statuses
+without a page of their own get the built-in HTML.
+
+### What happens to a 1.6 configuration
+
+**Measured** with the packaged `jar-with-dependencies` (Java 25.0.5.1):
+
+| Left in the configuration | 1.7 |
+|---|---|
+| A `ThymeleafHttpHandler` or `VelocityHttpHandler` bean that no URL in `url-config.xml` uses | Starts; the bean is never created |
+| A URL whose handler is one of those beans | **Does not start.** The engine thread fails with `ClassUtilsException: id=<bean id> method or param is null. [setHttpFilter:...] in null` (the message does not name the missing class) |
+| `listings` or `listingsPage` on `LocalFileHttpHandler` | Starts; the property is ignored without a message (the DI container ignores unknown string properties) |
+
+A request for a directory is answered the same way whether `listings` was set
+or not: a path ending with `/` serves the welcome file (`index.html` unless
+`welcomeFile` is set) or **404** if it does not exist, and a path without the
+trailing `/` gets **403**. With `listings` set to `true`, 1.6 answered these
+requests with the listing page.
+
+**What to do:**
+
+- Remove `ThymeleafHttpHandler`, `VelocityHttpHandler` and
+  `VelocityActionFilter` from `components.xml`, with the URLs that use them.
+  Serve static pages with `LocalFileHttpHandler`, or move dynamic pages to a
+  webapp behind `TomcatHandler` or to a backend behind `ReverseProxyHandler`.
+- Remove `listings` and `listingsPage`. Put an `index.html` in each directory
+  that should answer.
+- If you customized the error templates, turn them into static HTML files
+  named `error<status code>.html` (and optionally `error.html`), put them in
+  one directory, and set `error.page.dir` to it in `application.properties`.
+  Replace any expression with fixed text.
+- Code that called the removed classes, or that relied on Thymeleaf, Velocity
+  or commons-lang3 coming with tamacat-httpd, must declare those libraries
+  itself.
+
+---
+
 ## Not breaking, but new
 
 - `org.tamacat.httpd.HealthCheck`: a standalone probe used by the Docker
@@ -532,7 +620,7 @@ gets 400 and must send the resolved path instead.
 - The Java SPI (public interfaces, abstract classes and enums), apart from the
   items above.
 - XML DI class names and property names, including `allowRemoteAddrValve` and
-  `TomcatEmbeded`.
+  `TomcatEmbeded`, apart from the classes and properties removed by B-16.
 - `server.properties` keys.
 - The contents of `META-INF/services` in the project's own resources.
 - The vendored HttpCore 4.4 layer (`org.tamacat.httpcore4`), apart from the
@@ -542,6 +630,8 @@ gets 400 and must send the resolved path instead.
 
 From `mvn dependency:tree` of `1.6.0-tc9.0.122` and of `1.7.0-tc11.0.27`
 (all 33 and 29 entries compared; unchanged entries are listed at the end).
+B-16 later removed Thymeleaf, Velocity and the libraries that came with them;
+the rows it changed are marked (B-16).
 
 ### Compile scope (reaches your classpath)
 
@@ -552,8 +642,13 @@ From `mvn dependency:tree` of `1.6.0-tc9.0.122` and of `1.7.0-tc11.0.27`
 | `org.apache.tomcat.embed:tomcat-embed-el` | 9.0.122 (transitive, optional) | 11.0.27 (transitive, optional) |
 | `org.apache.tomcat:tomcat-annotations-api` | 9.0.122 (transitive, optional) | 11.0.27 (transitive, optional) |
 | `org.eclipse.jdt:ecj` | 3.26.0 (transitive via Jasper, optional) | 3.46.100 (direct, **not optional**) |
-| `org.attoparser:attoparser` | 2.0.7.RELEASE (transitive via Thymeleaf) | 2.0.9.RELEASE (direct) |
-| `org.apache.commons:commons-lang3` | 3.20.0 | 3.21.0 |
+| `org.thymeleaf:thymeleaf` | 3.1.5.RELEASE (direct) | - (B-16) |
+| `ognl:ognl` | 3.3.4 (transitive via Thymeleaf) | - (B-16) |
+| `org.javassist:javassist` | 3.29.0-GA (transitive via OGNL) | - (B-16) |
+| `org.unbescape:unbescape` | 1.1.6.RELEASE (transitive via Thymeleaf) | - (B-16) |
+| `org.attoparser:attoparser` | 2.0.7.RELEASE (transitive via Thymeleaf) | - (B-16) |
+| `org.apache.velocity:velocity-engine-core` | 2.4.1 (direct, optional) | - (B-16) |
+| `org.apache.commons:commons-lang3` | 3.20.0 | - (B-16) |
 | `ch.qos.logback:logback-classic` | 1.3.16 (direct, optional) | - |
 | `ch.qos.logback:logback-core` | 1.3.16 (direct, optional) | - |
 | `org.tamacat:tamacat-logging` | - | 1.0.0 (direct, **required**) |
@@ -585,7 +680,4 @@ From `mvn dependency:tree` of `1.6.0-tc9.0.122` and of `1.7.0-tc11.0.27`
 
 ### Unchanged
 
-`org.thymeleaf:thymeleaf` 3.1.5.RELEASE, `ognl:ognl` 3.3.4,
-`org.javassist:javassist` 3.29.0-GA, `org.unbescape:unbescape` 1.1.6.RELEASE,
-`org.apache.velocity:velocity-engine-core` 2.4.1 (optional),
 `org.slf4j:slf4j-api` 2.0.20.

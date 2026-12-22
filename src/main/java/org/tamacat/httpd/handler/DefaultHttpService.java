@@ -24,7 +24,7 @@ import org.tamacat.httpd.core.HttpProcessorBuilder;
 import org.tamacat.httpd.exception.BadRequestException;
 import org.tamacat.httpd.exception.NotFoundException;
 import org.tamacat.httpd.exception.ServiceUnavailableException;
-import org.tamacat.httpd.handler.page.ThymeleafErrorPage;
+import org.tamacat.httpd.handler.page.ErrorPage;
 import org.tamacat.httpd.util.RequestPathNormalizer;
 import org.tamacat.httpd.util.RequestUtils;
 import org.slf4j.Logger;
@@ -44,7 +44,7 @@ public class DefaultHttpService extends HttpService {
 	protected HttpRequestHandlerMapper handleMapper;
 	protected HostRequestHandlerMapper hostResolver;
 	protected ClassLoader loader;
-	protected ThymeleafErrorPage errorPage;
+	protected ErrorPage errorPage;
 	protected String encoding = "UTF-8";
 	protected String contentType = DEFAULT_CONTENT_TYPE;
 
@@ -118,14 +118,14 @@ public class DefaultHttpService extends HttpService {
 		response.setEntity(getEntity(html));
 	}
 
-	protected ThymeleafErrorPage getErrorPage() {
+	protected ErrorPage getErrorPage() {
 		if (errorPage == null) {
 			Properties props = new Properties();
 			try {
 				props = PropertyUtils.getProperties("application.properties", getClassLoader());
 			} catch (ResourceNotFoundException e) {
 			}
-			errorPage = new ThymeleafErrorPage(props);
+			errorPage = new ErrorPage(props, getClassLoader());
 		}
 		return errorPage;
 	}

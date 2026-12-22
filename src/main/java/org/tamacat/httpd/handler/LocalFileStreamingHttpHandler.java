@@ -57,7 +57,7 @@ public class LocalFileStreamingHttpHandler extends LocalFileHttpHandler {
 		if (StringUtils.isEmpty(path) || path.contains("..")) {
 			throw new NotFoundException();
 		}
-		if (path.endsWith("/") && useDirectoryListings() == false) {
+		if (path.endsWith("/")) {
 			path = path + welcomeFile;
 		}
 		File file = getDecodeFile(path.replace(serviceUrl.getPath(), "/"));
@@ -68,17 +68,8 @@ public class LocalFileStreamingHttpHandler extends LocalFileHttpHandler {
 		}
 		///// 403 FORBIDDEN /////
 		else if (!file.canRead() || file.isDirectory()) {
-			if (file.isDirectory() && useDirectoryListings()) {
-				String html = listingPage.getListingsPage(
-						request, response, file);
-				response.setStatusCode(HttpStatus.SC_OK);
-				if (!"HEAD".equals(request.getRequestLine().getMethod())) {
-					response.setEntity(getEntity(html));
-				}
-			} else {
-				LOG.trace("Cannot read file " + file.getPath());
-				throw new ForbiddenException();
-			}
+			LOG.trace("Cannot read file " + file.getPath());
+			throw new ForbiddenException();
 		}
 		///// 200 OK /////
 		else {

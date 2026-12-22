@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html>
   <head>
     <meta charset="UTF-8" />
-    <title th:text="${statusCode}+' '+${reasonPhrase}"></title>
+    <title>502 Bad Gateway</title>
     <style>
     * {
       margin: 0;
@@ -23,7 +23,8 @@
     </style>
   </head>
   <body>
-    <h1 th:text="${statusCode}+' '+${reasonPhrase}"></h1>
-    <p th:text="${message}"></p>
+    <h1>Bad Gateway</h1>
+    <p>The proxy server received an invalid
+       response from an upstream server.</p>
   </body>
 </html>

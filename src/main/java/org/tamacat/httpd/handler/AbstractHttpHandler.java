@@ -29,7 +29,7 @@ import org.tamacat.httpd.exception.ServiceUnavailableException;
 import org.tamacat.httpd.filter.HttpFilter;
 import org.tamacat.httpd.filter.RequestFilter;
 import org.tamacat.httpd.filter.ResponseFilter;
-import org.tamacat.httpd.handler.page.ThymeleafErrorPage;
+import org.tamacat.httpd.handler.page.ErrorPage;
 import org.tamacat.httpd.util.MimeUtils;
 import org.tamacat.httpd.util.RequestUtils;
 import org.tamacat.httpd.util.ServerUtils;
@@ -48,8 +48,8 @@ public abstract class AbstractHttpHandler implements HttpHandler {
 	static final Logger LOG = LoggerFactory.getLogger(AbstractHttpHandler.class);
 	protected static final String DEFAULT_CONTENT_TYPE = "text/html; charset=UTF-8";
 
-	protected ThymeleafErrorPage errorPage;
-	protected String thymeleafPropertyName = "application.properties";
+	protected ErrorPage errorPage;
+	protected String errorPagePropertyName = "application.properties";
 	
 	protected ServiceUrl serviceUrl;
 	protected String docsRoot;
@@ -91,19 +91,16 @@ public abstract class AbstractHttpHandler implements HttpHandler {
 		for (HttpFilter filter : filters) {
 			filter.init(serviceUrl);
 		}
-		//v1.5 Velocity -> Thymeleaf
-		//errorPage = getErrorPage();
 	}
 	
-	//v1.5 Velocity -> Thymeleaf
-	protected ThymeleafErrorPage getErrorPage() {
+	protected ErrorPage getErrorPage() {
 		if (errorPage == null) {
 			Properties props = new Properties();
 			try {
-				props = PropertyUtils.getProperties(thymeleafPropertyName, getClassLoader());
+				props = PropertyUtils.getProperties(errorPagePropertyName, getClassLoader());
 			} catch (ResourceNotFoundException e) {
 			}
-			errorPage = new ThymeleafErrorPage(props);
+			errorPage = new ErrorPage(props, getClassLoader());
 		}
 		return errorPage;
 	}

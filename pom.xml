@@ -69,33 +69,10 @@
     -->
     
     <dependency>
-      <groupId>org.thymeleaf</groupId>
-      <artifactId>thymeleaf</artifactId>
-      <version>3.1.8.RELEASE</version>
-    </dependency>
-    <dependency>
-      <groupId>org.attoparser</groupId>
-      <artifactId>attoparser</artifactId>
-      <version>2.0.10.RELEASE</version>
-      <scope>compile</scope>
-    </dependency>
-    <dependency>
       <groupId>org.eclipse.jdt</groupId>
       <artifactId>ecj</artifactId>
       <version>3.46.100</version>
       <scope>compile</scope>
-    </dependency>
-    
-    <dependency>
-      <groupId>org.apache.velocity</groupId>
-      <artifactId>velocity-engine-core</artifactId>
-      <version>2.4.1</version>
-      <optional>true</optional>
-    </dependency>
-	<dependency>
-    <groupId>org.apache.commons</groupId>
-      <artifactId>commons-lang3</artifactId>
-      <version>3.22.0</version>
     </dependency>
 
     <dependency>

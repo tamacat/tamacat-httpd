@@ -23,7 +23,7 @@
 
 	<bean id="PerformanceCounterFilter" class="org.tamacat.httpd.filter.PerformanceCounterFilter" />
 
-	<bean id="ThymeleafHandler" class="org.tamacat.httpd.handler.ThymeleafHttpHandler">
+	<bean id="RootHandler" class="org.tamacat.httpd.handler.LocalFileHttpHandler">
 		<property name="docsRoot">
 			<value>${server.home}/src/test/resources/htdocs/root/</value>
 		</property>
@@ -40,18 +40,12 @@
 		<property name="docsRoot">
 			<value>${server.home}/src/test/resources/htdocs/test/</value>
 		</property>
-		<property name="listings">
-			<value>true</value>
-		</property>
 	</bean>
 
 	<bean id="DefaultHandler2"
 		class="org.tamacat.httpd.handler.LocalFileHttpHandler">
 		<property name="docsRoot">
 			<value>${server.home}/src/test/resources/htdocs2/</value>
-		</property>
-		<property name="listings">
-			<value>true</value>
 		</property>
 		<property name="httpFilter">
 			<ref bean="AccessLogFilter" />

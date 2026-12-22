@@ -14,12 +14,10 @@ import org.tamacat.httpcore4.entity.ContentType;
 import org.tamacat.httpcore4.entity.FileEntity;
 import org.tamacat.httpcore4.entity.StringEntity;
 import org.tamacat.httpcore4.protocol.HttpContext;
-import org.tamacat.httpd.config.ServiceUrl;
 import org.tamacat.httpd.core.BasicHttpStatus;
 import org.tamacat.httpd.exception.ForbiddenException;
 import org.tamacat.httpd.exception.HttpException;
 import org.tamacat.httpd.exception.NotFoundException;
-import org.tamacat.httpd.handler.page.ThymeleafListingsPage;
 import org.tamacat.httpd.util.RequestUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,51 +31,13 @@ public class LocalFileHttpHandler extends AbstractHttpHandler {
 	static final Logger LOG = LoggerFactory.getLogger(LocalFileHttpHandler.class);
 
 	protected String welcomeFile = "index.html";
-	protected ThymeleafListingsPage listingPage;
-	protected boolean listings;
-
-	@Override
-	public void setServiceUrl(ServiceUrl serviceUrl) {
-		super.setServiceUrl(serviceUrl);
-		listingPage = new ThymeleafListingsPage(getErrorPage().getProperties());
-	}
 
 	/**
-	 * <p>Set the welcome file.
-	 * This method use after {@link #setListings}.
+	 * <p>Set the welcome file, served for a request to a directory (a path ending with "/").
 	 * @param welcomeFile
 	 */
 	public void setWelcomeFile(String welcomeFile) {
 		this.welcomeFile = welcomeFile;
-	}
-
-	/**
-	 * <p>Should directory listings be produced
-	 * if there is no welcome file in this directory.</p>
-	 *
-	 * <p>The welcome file becomes unestablished when I set true.<br>
-	 * When I set the welcome file, please set it after having
-	 * carried out this method.</p>
-	 *
-	 * @param listings true: directory listings be produced (if welcomeFile is null).
-	 */
-	public void setListings(boolean listings) {
-		this.listings = listings;
-		if (listings) {
-			this.welcomeFile = null;
-		}
-	}
-
-	public void setListingsPage(String listingsPage) {
-		listingPage.setListingsPage(listingsPage);
-	}
-
-	protected boolean useDirectoryListings() {
-		if (listings && welcomeFile == null) {
-			return true;
-		} else {
-			return false;
-		}
 	}
 
 	@Override
@@ -87,7 +47,7 @@ public class LocalFileHttpHandler extends AbstractHttpHandler {
 		if (StringUtils.isEmpty(path) || path.contains("..")) {
 			throw new NotFoundException();
 		}
-		if (path.endsWith("/") && useDirectoryListings() == false) {
+		if (path.endsWith("/")) {
 			path = path + welcomeFile;
 		}
 		File file = getDecodeFile(path.replace(serviceUrl.getPath(), "/"));
@@ -98,16 +58,8 @@ public class LocalFileHttpHandler extends AbstractHttpHandler {
 		}
 		///// 403 FORBIDDEN /////
 		else if (!file.canRead() || file.isDirectory()) {
-			if (file.isDirectory() && useDirectoryListings()) {
-				String html = listingPage.getListingsPage(
-						request, response, file);
-				response.setStatusCode(BasicHttpStatus.SC_OK.getStatusCode());
-				response.setReasonPhrase(BasicHttpStatus.SC_OK.getReasonPhrase());
-				response.setEntity(getEntity(html));
-			} else {
-				LOG.trace("Cannot read file " + file.getPath());
-				throw new ForbiddenException();
-			}
+			LOG.trace("Cannot read file " + file.getPath());
+			throw new ForbiddenException();
 		}
 		///// 200 OK /////
 		else {

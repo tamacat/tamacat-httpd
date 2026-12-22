@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import org.tamacat.httpcore4.HttpRequest;
 import org.tamacat.httpcore4.HttpResponse;
 import org.tamacat.httpcore4.protocol.HttpContext;
+import org.tamacat.httpcore4.util.EntityUtils;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.tamacat.httpd.config.ServiceUrl;
@@ -29,7 +30,6 @@ public class LocalFileHttpHandlerTest {
 		ServiceUrl serviceUrl = new ServiceUrl();
 		serviceUrl.setPath("/");
 		handler.setServiceUrl(serviceUrl);
-		handler.setListings(true);
 		handler.setDocsRoot("./src/test/resources/htdocs/root/");
 
 		handler.setHttpFilter(new AccessLogFilter());
@@ -46,7 +46,6 @@ public class LocalFileHttpHandlerTest {
 		ServiceUrl serviceUrl = new ServiceUrl();
 		serviceUrl.setPath("/");
 		handler.setServiceUrl(serviceUrl);
-		handler.setListings(true);
 		handler.setDocsRoot("./src/test/resources/htdocs/root/");
 		handler.doRequest(request, response, context);
 	}
@@ -59,23 +58,39 @@ public class LocalFileHttpHandlerTest {
 
 		handler.setWelcomeFile("top.html");
 		assertEquals("top.html", handler.welcomeFile);
-
-		handler.setListings(false);
-		assertEquals("top.html", handler.welcomeFile);
-
-		handler.setListings(true);
-		assertNull(handler.welcomeFile);
 	}
 
 	@Test
-	public void testSetListingPages() {
+	public void testNotFoundReturnsTheBundledErrorPage() throws Exception {
 		LocalFileHttpHandler handler = new LocalFileHttpHandler();
-		handler.setServiceUrl(new ServiceUrl());
-		assertNotNull(handler.listingPage);
+		ServiceUrl serviceUrl = new ServiceUrl();
+		serviceUrl.setPath("/");
+		handler.setServiceUrl(serviceUrl);
+		handler.setDocsRoot("./src/test/resources/htdocs/root/");
 
-		handler.setListingsPage("");
-		assertNotNull(handler.listingPage);
+		HttpRequest request = HttpObjectFactory.createHttpRequest("GET", "/no-such-file.html");
+		HttpResponse response = HttpObjectFactory.createHttpResponse(200, "OK");
+		handler.handle(request, response, HttpObjectFactory.createHttpContext());
 
+		assertEquals(404, response.getStatusLine().getStatusCode());
+		String body = EntityUtils.toString(response.getEntity());
+		assertTrue(body.contains("<h1>404 Not Found</h1>"), body);
+		assertTrue(body.contains("The requested URL was not found on this server."), body);
+	}
+
+	@Test
+	public void testDirectoryWithoutTrailingSlashIsForbidden() throws Exception {
+		LocalFileHttpHandler handler = new LocalFileHttpHandler();
+		ServiceUrl serviceUrl = new ServiceUrl();
+		serviceUrl.setPath("/");
+		handler.setServiceUrl(serviceUrl);
+		handler.setDocsRoot("./src/test/resources/htdocs/");
+
+		HttpRequest request = HttpObjectFactory.createHttpRequest("GET", "/root");
+		HttpResponse response = HttpObjectFactory.createHttpResponse(200, "OK");
+		handler.handle(request, response, HttpObjectFactory.createHttpContext());
+
+		assertEquals(403, response.getStatusLine().getStatusCode());
 	}
 
 	@Test
@@ -314,7 +329,6 @@ public class LocalFileHttpHandlerTest {
 		ServiceUrl serviceUrl = new ServiceUrl();
 		serviceUrl.setPath("/");
 		handler.setServiceUrl(serviceUrl);
-		handler.setListings(true);
 		handler.setDocsRoot("./src/test/resources/htdocs/root/");
 		
 		handler.setAllowMethods(null);
