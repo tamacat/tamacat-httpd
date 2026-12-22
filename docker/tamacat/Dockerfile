@@ -21,13 +21,13 @@ COPY ./target/tamacat-httpd-${APP_VERSION}-jar-with-dependencies.jar ./app.jar
 
 # Module set for the 1.7 jar.
 #
-# Raw jdeps output (JDK 25.0.1, `jdeps --print-module-deps
-# --ignore-missing-deps --multi-release 25` on the jar-with-dependencies
-# with the shaded commons-lang3 META-INF/versions/9/module-info.class
-# removed first - with it, jdeps analyses the whole jar as the
-# org.apache.commons.lang3 module and reports only java.base,java.desktop):
+# Raw jdeps output (JDK 25.0.5.1, `jdeps --print-module-deps
+# --ignore-missing-deps --multi-release 25` on the jar-with-dependencies of
+# 1.7.0-b20261224 with the shaded slf4j-api META-INF/versions/9/module-info.class
+# removed first - with it, jdeps analyses the whole jar as the org.slf4j
+# module and reports only java.base):
 #   java.base,java.compiler,java.desktop,java.instrument,java.management,
-#   java.naming,java.rmi,java.security.jgss,java.sql,jdk.attach,jdk.jdi
+#   java.naming,java.rmi,java.sql
 #
 # Kept from that output:
 #  - java.desktop: the DI container (DIContainerFactory -> PropertyUtils)
@@ -39,7 +39,13 @@ COPY ./target/tamacat-httpd-${APP_VERSION}-jar-with-dependencies.jar ./app.jar
 #  - java.compiler: only org.apache.jasper.compiler.JavaCompiler (the JSR 199
 #    compiler, used when ecj is absent - ecj is bundled) and ecj's apt/batch/
 #    tool packages reference it.
-#  - jdk.attach, jdk.jdi: only javassist.util (HotSwapper/HotSwapAgent).
+# Kept although jdeps no longer reports it:
+#  - java.security.jgss: the first measurement (1.7.0-tc11.0.27, with
+#    tomcat-embed-core) found it through Tomcat's GSS-API support
+#    (SpnegoAuthenticator, and the GSS credentials of Realm, GenericPrincipal
+#    and Request), which tomcat-secure-embed does not have. No class in the
+#    jar references it now; it stays because every image so far was verified
+#    with it.
 # Added although jdeps cannot see them:
 #  - java.management.rmi: JMXServer's JMXConnectorServerFactory finds the
 #    "rmi" connector through a service provider in this module.

@@ -160,7 +160,7 @@ pretty-print. 1.7 ships none.
 
 1.6 declared `slf4j-api` as a required dependency and `logback-classic` and
 `logback-core` 1.3.16 as optional ones. 1.7 declares
-`org.tamacat:tamacat-logging` 1.0.0 as a required dependency: one jar with no
+`org.tamacat:tamacat-logging` 1.1.0 as a required dependency: one jar with no
 dependencies of its own that registers itself as the SLF4J 2.x provider (it
 uses the `slf4j-api` that tamacat-httpd declares) and as the
 `java.lang.System.Logger` back end, and which writes to standard output only.
@@ -188,6 +188,7 @@ The code of tamacat-httpd is unchanged by this: it logs through the SLF4J API
   | `<pattern>%date [%thread] [%-5level] %logger{40} %message%n</pattern>` | `pattern=%d [%thread] [%level] %logger{40} - %msg%labels%n%ex` |
   | `%X{ip}` | `%labels{ip}`, or `%labels` for every MDC entry |
   | an encoder that writes JSON | `format=json`, or the environment variable `TAMACAT_LOG_FORMAT=json` (ECS JSON Lines) |
+  | JSON key names other than the ECS ones (for example `level` instead of `log.level`) | `json.key.<ECS field>=<name>`, for example `json.key.log.level=level` (since tamacat-logging 1.1.0) |
 
   The pattern language is deliberately small (`%d %level %thread %logger{n}
   %msg %labels %labels{key} %ex %ex{oneline} %n %%`), an unknown token is a
@@ -651,7 +652,7 @@ the rows it changed are marked (B-16).
 | `org.apache.commons:commons-lang3` | 3.20.0 | - (B-16) |
 | `ch.qos.logback:logback-classic` | 1.3.16 (direct, optional) | - |
 | `ch.qos.logback:logback-core` | 1.3.16 (direct, optional) | - |
-| `org.tamacat:tamacat-logging` | - | 1.0.0 (direct, **required**) |
+| `org.tamacat:tamacat-logging` | - | 1.1.0 (direct, **required**) |
 | `commons-codec:commons-codec` | 1.22.1 (direct) | - |
 | `commons-logging:commons-logging` | 1.4.0 (direct) | - |
 | `jakarta.xml.bind:jakarta.xml.bind-api` | 2.3.3 (direct) | - |
