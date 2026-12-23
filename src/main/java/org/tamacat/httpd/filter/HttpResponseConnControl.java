@@ -51,11 +51,14 @@ public class HttpResponseConnControl extends ResponseConnControl {
 		final HttpEntity entity = response.getEntity();
 		if (entity != null) {
 			final ProtocolVersion ver = response.getStatusLine().getProtocolVersion();
-			if (ver.greaterEquals(HttpVersion.HTTP_1_1)) {
-				response.setHeader(HTTP.CONN_DIRECTIVE, HTTP.CONN_KEEP_ALIVE);
-				return;
-			} else if (entity.getContentLength() < 0 && (!entity.isChunked() || ver.lessEquals(HttpVersion.HTTP_1_0))) {
+			// A body with neither a Content-Length nor chunked coding ends only
+			// when the connection closes, on HTTP/1.1 as well. Check this before
+			// the HTTP/1.1 keep-alive, or the client waits for the end of the body.
+			if (entity.getContentLength() < 0 && (!entity.isChunked() || ver.lessEquals(HttpVersion.HTTP_1_0))) {
 				response.setHeader(HTTP.CONN_DIRECTIVE, HTTP.CONN_CLOSE);
+				return;
+			} else if (ver.greaterEquals(HttpVersion.HTTP_1_1)) {
+				response.setHeader(HTTP.CONN_DIRECTIVE, HTTP.CONN_KEEP_ALIVE);
 				return;
 			}
 		}
